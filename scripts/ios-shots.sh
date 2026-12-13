@@ -501,6 +501,12 @@ model_shots() { # the model picker (ModelPicker.swift): ♥, then the Claude tab
   shot 88-new-task-model-picker 12 -demoNew 1 -demoNewModel claude/opus -demoNewModels 1 -demoModelTab claude
 }
 if [ "${SHOTS_ONLY:-}" = models ]; then model_shots; kill %1 2>/dev/null || true; exit 0; fi
+# SHOTS_ONLY=connect: Settings › Connectors with Connect a service (the in-app demo's catalog).
+if [ "${SHOTS_ONLY:-}" = connect ]; then
+  shot 91-connect-service 12 -demoInApp 1 -demoLogins 1
+  kill %1 2>/dev/null || true
+  exit 0
+fi
 if [ "${SHOTS_ONLY:-}" = remind ]; then
   shot 13-remind-done 10 -demoOpen demo-remind-done
   shot 14-remind-ask 10 -demoOpen demo-remind-ask

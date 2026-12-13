@@ -265,7 +265,7 @@ struct TaskListView: View {
         .onChange(of: push.openTask, initial: true) { _, id in
             guard let id else { return }
             push.openTask = nil
-            showNew = false; showSettings = false
+            showNew = false; showSettings = false; showLogins = false
             tab = .tasks
             section = chipOf(store.task(id)?.view ?? .input)
             open(id)
@@ -906,7 +906,7 @@ struct TaskListView: View {
     private var whoseFilter: some View { WhoFilter() }
 
     #if DEBUG
-    /// Simulator walkthroughs: `-demoSection working`, `-demoOpen <taskId>`, `-demoNew 1`, `-demoSettings 1`, `-demoMine 1`,
+    /// Simulator walkthroughs: `-demoSection working`, `-demoOpen <taskId>`, `-demoNew 1`, `-demoSettings 1`, `-demoLogins 1`, `-demoMine 1`,
     /// `-demoInApp 1 -demoTab issues` (the Issues tab on the in-app demo, `-demoIssue <key>` opens one),
     /// `-demoBrowser <url>` (the server browser's live view on that page), `-demoInAppLink <url>` (a link in the in-app
     /// browser, InAppBrowser.swift) (debug builds only).
@@ -964,6 +964,10 @@ struct TaskListView: View {
         // `-demoInApp 1`: the in-app demo (Demo.swift) instead of the shots' server; `-demoTab issues`: the Issues tab
         // once the list is there (it shows only while the server has the tracker).
         if d.bool(forKey: "demoInApp"), store.pairing?.isDemo != true { store.startDemo() }
+        // `-demoLogins 1`: Settings › Connectors (with Connect a service), once the in-app demo answers.
+        if d.bool(forKey: "demoLogins") {
+            Task { try? await Task.sleep(for: .seconds(2)); showLogins = true }
+        }
         if d.string(forKey: "demoTab") == "issues" {
             Task {
                 for _ in 0..<40 where store.issueList == nil { try? await Task.sleep(for: .milliseconds(250)) }
