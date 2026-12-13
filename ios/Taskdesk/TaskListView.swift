@@ -964,7 +964,7 @@ struct TaskListView: View {
         // `-demoInApp 1`: the in-app demo (Demo.swift) instead of the shots' server; `-demoTab issues`: the Issues tab
         // once the list is there (it shows only while the server has the tracker).
         if d.bool(forKey: "demoInApp"), store.pairing?.isDemo != true { store.startDemo() }
-        // `-demoLogins 1`: Settings › Connectors (with Connect a service), once the in-app demo answers.
+        // `-demoLogins 1`: Settings › Connectors (with Connect a service), e.g. with `-demoApp 1` (the built-in demo).
         if d.bool(forKey: "demoLogins") {
             Task { try? await Task.sleep(for: .seconds(2)); showLogins = true }
         }

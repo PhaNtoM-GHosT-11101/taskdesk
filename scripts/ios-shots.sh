@@ -503,7 +503,7 @@ model_shots() { # the model picker (ModelPicker.swift): ♥, then the Claude tab
 if [ "${SHOTS_ONLY:-}" = models ]; then model_shots; kill %1 2>/dev/null || true; exit 0; fi
 # SHOTS_ONLY=connect: Settings › Connectors with Connect a service (the in-app demo's catalog).
 if [ "${SHOTS_ONLY:-}" = connect ]; then
-  shot 91-connect-service 12 -demoInApp 1 -demoLogins 1
+  shot 91-connect-service 12 -demoApp 1 -demoLogins 1
   kill %1 2>/dev/null || true
   exit 0
 fi
