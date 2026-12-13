@@ -518,6 +518,8 @@ fi
 # full set (master, the label, a run by hand).
 full() { [ "${SHOTS_SET:-all}" != checked ]; }
 shot 1-ask-card 10 -demoOpen demo-ask
+# Settings › Connectors with Connect a service (the built-in demo's catalog).
+shot 91-connect-service 12 -demoApp 1 -demoLogins 1
 if full; then shot 70-approval-card 10 -demoOpen demo-approval; fi
 if full; then shot 48-answered-cards 10 -demoOpen demo-answered; fi
 if full; then shot 49-reply-archive 10 -demoOpen demo-reply; fi
