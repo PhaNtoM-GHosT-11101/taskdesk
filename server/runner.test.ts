@@ -610,7 +610,7 @@ test('keyRefused: another provider refusing its key, not ordinary text or other 
   assert.equal(keyRefused([undefined, '']), null);
   assert.equal(keyRefused(['API Error: 401 ' + 'x'.repeat(400) + ' invalid api key'])!.length, 200);
   // The error the turn ends with: not retried as a crash, no bug-report offer.
-  const error = `My endpoint refused the key (${issue.replace(/\.$/, '')}). Check the key in Settings › Models.`;
+  const error = `My endpoint refused the key (${issue.replace(/\.$/, '')}). Check the key in Settings › AI models.`;
   assert.equal(crashRetryDelay(error, 1, 3), null);
   assert.ok(notABug(error));
 });
@@ -996,4 +996,12 @@ test('resumeOnFallback never moves a task whose provider was removed (#1369)', a
     if (beforeSecrets === undefined) delete process.env.TASKDESK_SECRETS_DIR;
     else process.env.TASKDESK_SECRETS_DIR = beforeSecrets;
   }
+});
+
+test('imageLimit: a model that takes fewer images than the session holds starts a new session, not a refused model', async () => {
+  const { imageLimit } = await import('./runner.ts');
+  assert.equal(imageLimit(['API Error: 400 This request has more images than the limit of 4. Send fewer images and try again.', 'Claude Code process exited with code 1']), 4);
+  assert.equal(imageLimit([null, 'API Error: 400 too many images in request']), 0);
+  assert.equal(imageLimit(['I found that the site has more images than the limit of 4.']), null);
+  assert.equal(imageLimit(['API Error: 400 invalid model', 'Claude Code process exited with code 1']), null);
 });
