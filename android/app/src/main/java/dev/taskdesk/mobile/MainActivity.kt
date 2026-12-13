@@ -718,6 +718,8 @@ class MainActivity : ComponentActivity() {
             }
             // A to-do reminder (push.ts `notifyTodo`, `open: todos`): the to-do list (Issues on a server that has them).
             "todos" -> store.openTodos()
+            // Settings › Connectors (with Connect a service), e.g. for screenshots: `am start … --es open connectors`.
+            "connectors" -> { store.setTab(Store.Tab.SETTINGS); subpage.value = "connectors" }
         }
     }
 
