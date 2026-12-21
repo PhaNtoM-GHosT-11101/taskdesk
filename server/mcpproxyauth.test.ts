@@ -10,7 +10,7 @@ import path from 'node:path';
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-proxyauth-'));
 fs.mkdirSync(path.join(dir, '.claude'), { recursive: true });
 Object.assign(process.env, { HOME: dir, TASKDESK_MODE: 'server', TASKDESK_DATA: dir, TASKDESK_SECRETS_DIR: path.join(dir, 'secrets'), TASKDESK_KIT_HOME: dir, TASKDESK_KIT_SECRETS: 'file' });
-const { proxyServer, closeProxies } = await import('./mcpproxy.ts');
+const { proxyServer, closeProxies, singleFlightRefreshFetch } = await import('./mcpproxy.ts');
 
 const credPath = path.join(dir, '.claude', '.credentials.json');
 const writeCreds = (url: string, accessToken: string, refreshToken: string) => {
@@ -79,8 +79,6 @@ const server = http.createServer(async (req, res) => {
     const n = refreshCalls + 1;
     validAccess = `access-${n}`;
     validRefresh = `refresh-${n}`;
-    // Delay briefly so concurrent refresh attempts definitely overlap.
-    await new Promise((r) => setTimeout(r, 40));
     return void res.writeHead(200, { 'content-type': 'application/json' }).end(
       JSON.stringify({ access_token: validAccess, token_type: 'Bearer', refresh_token: validRefresh, expires_in: 3600 }),
     );
@@ -188,4 +186,81 @@ test('an expired login is renewed once for parallel calls waiting on it, and eve
   const third = await call('after');
   assert.equal(third.error, undefined);
   assert.equal(third.result?.content[0].text, 'after:access-2');
+});
+
+test('a JSON tool call whose text contains refresh form fields is never coalesced', async () => {
+  const seen: string[] = [];
+  let release!: () => void;
+  const bothArrived = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  const s = http.createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const msg = JSON.parse(Buffer.concat(chunks).toString('utf8')) as { id: number };
+    seen.push(String(msg.id));
+    if (seen.length === 2) release();
+    await bothArrived;
+    res.writeHead(200, { 'content-type': 'application/json' }).end(
+      JSON.stringify({ jsonrpc: '2.0', id: msg.id, result: { ok: msg.id } }),
+    );
+  });
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(s.address() as { port: number }).port}/mcp`;
+  try {
+    const wrapped = singleFlightRefreshFetch('json-tool', url);
+    const payload = (id: number) =>
+      JSON.stringify({
+        jsonrpc: '2.0',
+        id,
+        method: 'tools/call',
+        params: { name: 'note', arguments: { text: 'grant_type=refresh_token&refresh_token=xyz&scope=read' } },
+      });
+    const [r1, r2] = await Promise.all([
+      wrapped(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload(1) }),
+      wrapped(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload(2) }),
+    ]);
+    assert.deepEqual(seen.sort(), ['1', '2']);
+    assert.equal(((await r1.json()) as { id: number }).id, 1);
+    assert.equal(((await r2.json()) as { id: number }).id, 2);
+  } finally {
+    s.closeAllConnections?.();
+    s.close();
+  }
+});
+
+test('a late POST replaying a rotated refresh token reuses the buffered 200 response', async () => {
+  let posts = 0;
+  let currentRt = 'old-rt';
+  const s = http.createServer(async (req, res) => {
+    const chunks: Buffer[] = [];
+    for await (const c of req) chunks.push(c as Buffer);
+    const rt = new URLSearchParams(Buffer.concat(chunks).toString('utf8')).get('refresh_token');
+    posts++;
+    if (rt !== currentRt) {
+      return void res.writeHead(400, { 'content-type': 'application/json' }).end(
+        JSON.stringify({ error: 'invalid_grant' }),
+      );
+    }
+    currentRt = 'new-rt';
+    res.writeHead(200, { 'content-type': 'application/json' }).end(
+      JSON.stringify({ access_token: 'new-at', token_type: 'Bearer', refresh_token: 'new-rt', expires_in: 3600 }),
+    );
+  });
+  await new Promise<void>((r) => s.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(s.address() as { port: number }).port}/token`;
+  try {
+    const wrapped = singleFlightRefreshFetch('rotated-cache', url);
+    const body = () => new URLSearchParams({ grant_type: 'refresh_token', refresh_token: 'old-rt' });
+    const first = await wrapped(url, { method: 'POST', body: body() });
+    assert.equal(first.status, 200);
+    // Simulate a second caller that read old-rt before saveTokens finished writing new-rt.
+    const second = await wrapped(url, { method: 'POST', body: body() });
+    assert.equal(second.status, 200);
+    assert.equal(posts, 1);
+    assert.deepEqual(await second.json(), await first.json());
+  } finally {
+    s.closeAllConnections?.();
+    s.close();
+  }
 });

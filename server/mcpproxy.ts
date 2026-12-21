@@ -318,17 +318,16 @@ function getRefreshSlot(connectorKey: string): RefreshSlot {
 function refreshTokenFromBody(init?: RequestInit): string | null {
   if ((init?.method ?? 'GET').toUpperCase() !== 'POST') return null;
   const b = init?.body;
-  let params: URLSearchParams;
-  if (b instanceof URLSearchParams) params = b;
-  else if (typeof b === 'string') params = new URLSearchParams(b);
-  else return null;
-  if (params.get('grant_type') !== 'refresh_token') return null;
-  const rt = params.get('refresh_token');
+  // The MCP SDK sends refresh requests as URLSearchParams (auth.js refreshAuthorization);
+  // never parse string bodies because JSON-RPC tool calls arrive as JSON strings.
+  if (!(b instanceof URLSearchParams)) return null;
+  if (b.get('grant_type') !== 'refresh_token') return null;
+  const rt = b.get('refresh_token');
   return rt ? rt : null;
 }
 
 /** Coalesce concurrent OAuth refresh POSTs for the same connector and refresh token so rotating providers do not reject or revoke the login (RFC 9700 §4.14.2, issue #5671). */
-function singleFlightRefreshFetch(name: string, url: string): typeof fetch {
+export function singleFlightRefreshFetch(name: string, url: string): typeof fetch {
   const slot = getRefreshSlot(`${name}\0${url.replace(/\/+$/, '')}`);
   return async (input, init) => {
     const rt = refreshTokenFromBody(init);
