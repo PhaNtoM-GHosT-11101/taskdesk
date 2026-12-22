@@ -188,7 +188,7 @@ test('an expired login is renewed once for parallel calls waiting on it, and eve
   assert.equal(third.result?.content[0].text, 'after:access-2');
 });
 
-test('a JSON tool call whose text contains refresh form fields is never coalesced', async () => {
+test('a JSON tool call whose text contains refresh form fields is never coalesced', { timeout: 2_000 }, async () => {
   const seen: string[] = [];
   let release!: () => void;
   const bothArrived = new Promise<void>((resolve) => {
@@ -214,7 +214,7 @@ test('a JSON tool call whose text contains refresh form fields is never coalesce
         jsonrpc: '2.0',
         id,
         method: 'tools/call',
-        params: { name: 'note', arguments: { text: 'grant_type=refresh_token&refresh_token=xyz&scope=read' } },
+        params: { name: 'note', arguments: { text: 'client_id=c&grant_type=refresh_token&refresh_token=xyz&scope=read' } },
       });
     const [r1, r2] = await Promise.all([
       wrapped(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: payload(1) }),
