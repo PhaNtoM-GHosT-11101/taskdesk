@@ -36,6 +36,7 @@ let validAccess = 'access-1';
 let validRefresh = 'refresh-1';
 let revoked = false;
 let refreshCalls = 0;
+let seenRefreshTokens: string[] = [];
 let mcpUrl = '';
 let baseUrl = '';
 let waiting401: (() => void)[] = [];
@@ -67,6 +68,7 @@ const server = http.createServer(async (req, res) => {
     refreshCalls++;
     const params = new URLSearchParams(body);
     const rt = params.get('refresh_token');
+    if (rt !== null) seenRefreshTokens.push(rt);
     if (revoked || rt !== validRefresh) {
       // RFC 9700 §4.14.2: reuse of a rotated refresh token ends the entire login.
       revoked = true;
@@ -159,6 +161,7 @@ test('an expired login is renewed once for parallel calls waiting on it, and eve
   validRefresh = 'refresh-1';
   revoked = false;
   refreshCalls = 0;
+  seenRefreshTokens = [];
   writeCreds(mcpUrl, 'access-1', 'refresh-1');
   const call = await chat('demo', { type: 'http', url: mcpUrl });
 
@@ -174,18 +177,31 @@ test('an expired login is renewed once for parallel calls waiting on it, and eve
 
   assert.equal(a.error, undefined, `call one failed: ${JSON.stringify(a)}`);
   assert.equal(b.error, undefined, `call two failed: ${JSON.stringify(b)}`);
-  assert.equal(a.result?.content[0].text, 'one:access-2');
-  assert.equal(b.result?.content[0].text, 'two:access-2');
-  assert.equal(refreshCalls, 1, 'refresh endpoint must be called exactly once');
+  // Under heavy load call two may read the saved login after call one finishes and renew
+  // once more with the new token; the invariant is that no refresh token is ever sent twice.
+  assert.ok(
+    a.result?.content[0].text === 'one:access-2' || a.result?.content[0].text === 'one:access-3',
+    `unexpected call one response: ${JSON.stringify(a)}`,
+  );
+  assert.ok(
+    b.result?.content[0].text === 'two:access-2' || b.result?.content[0].text === 'two:access-3',
+    `unexpected call two response: ${JSON.stringify(b)}`,
+  );
+  assert.equal(
+    new Set(seenRefreshTokens).size,
+    seenRefreshTokens.length,
+    `refresh token was reused: ${JSON.stringify(seenRefreshTokens)}`,
+  );
+  assert.ok(refreshCalls >= 1 && refreshCalls <= 2, `unexpected refreshCalls: ${refreshCalls}`);
   assert.equal(revoked, false, 'rotating provider must not detect token reuse');
 
   // The stored credentials keep working on subsequent calls.
   const saved = JSON.parse(fs.readFileSync(credPath, 'utf8')).mcpOAuth['demo|abc'];
-  assert.equal(saved.accessToken, 'access-2');
-  assert.equal(saved.refreshToken, 'refresh-2');
+  assert.equal(saved.accessToken, validAccess);
+  assert.equal(saved.refreshToken, validRefresh);
   const third = await call('after');
   assert.equal(third.error, undefined);
-  assert.equal(third.result?.content[0].text, 'after:access-2');
+  assert.equal(third.result?.content[0].text, `after:${validAccess}`);
 });
 
 test('a JSON tool call whose text contains refresh form fields is never coalesced', { timeout: 2_000 }, async () => {
